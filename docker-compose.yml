@@ -1,0 +1,31 @@
+# API + Redis + workers.  Start 3 workers with:
+#   docker compose up --build --scale worker=3
+services:
+  redis:
+    image: redis:8
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  worker:
+    build: .
+    command: ["python", "-m", "app.worker"]
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      FAIL_RATE: "0.25"       # pretend 1 in 4 sends fails, to show retries
+    stop_grace_period: 5s     # time to finish the current job on shutdown
+    depends_on:
+      redis:
+        condition: service_healthy

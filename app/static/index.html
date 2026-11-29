@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Postbox</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #eef1f5;
+      --panel: #ffffff;
+      --ink: #1b2430;
+      --muted: #5f6b7a;
+      --line: #d8dee7;
+      --red: #c8102e;
+      --amber: #d98e04;
+      --green: #1d8a4e;
+      --blue: #2f5bd3;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; font-family: "IBM Plex Sans", system-ui, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.45; }
+    :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+    .id { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.85em; }
+
+    .shell { max-width: 1180px; margin: 0 auto; padding: 36px 24px 64px; }
+    header { display: flex; justify-content: space-between; align-items: end; gap: 20px; flex-wrap: wrap; margin-bottom: 28px; }
+    h1 { margin: 0; font-size: 2.3rem; letter-spacing: -0.02em; display: flex; align-items: center; gap: 12px; }
+    h1 .slot { width: 34px; height: 22px; border-radius: 6px; background: var(--red); position: relative; }
+    h1 .slot::after { content: ""; position: absolute; left: 6px; right: 6px; top: 9px; height: 4px; border-radius: 2px; background: #fff; }
+    header p { margin: 6px 0 0; color: var(--muted); max-width: 52ch; }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    button { font: inherit; font-weight: 600; border: none; border-radius: 10px; padding: 10px 16px; cursor: pointer; background: var(--ink); color: #fff; }
+    button:hover { background: #2c3a4d; }
+    button.secondary { background: #fff; color: var(--ink); border: 1.5px solid var(--line); }
+    button.secondary:hover { border-color: var(--ink); }
+
+    /* Pipeline: the one bold element */
+    .pipeline { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; background: var(--panel); border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); margin-bottom: 24px; }
+    .stage { padding: 20px 22px; position: relative; border-right: 1px solid var(--line); }
+    .stage:last-child { border-right: none; }
+    .stage:not(:last-child):not(.branch)::after {
+      content: ""; position: absolute; right: -9px; top: 50%; width: 16px; height: 16px; background: var(--panel);
+      border-top: 1px solid var(--line); border-right: 1px solid var(--line); transform: translateY(-50%) rotate(45deg); z-index: 1;
+    }
+    .stage .label { font-size: 0.9rem; color: var(--muted); font-weight: 500; }
+    .stage .num { font-size: 2.6rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+    .stage .hint { font-size: 0.82rem; color: var(--muted); }
+    .stage.processing .num { color: var(--blue); }
+    .stage.retrying .num { color: var(--amber); }
+    .stage.done .num { color: var(--green); }
+    .stage.dead .num { color: var(--red); }
+
+    .grid { display: grid; grid-template-columns: 360px 1fr; gap: 24px; align-items: start; }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px; }
+    .panel h2 { margin: 0 0 4px; font-size: 1.1rem; }
+    .panel .sub { margin: 0 0 16px; color: var(--muted); font-size: 0.9rem; }
+
+    .worker { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+    .worker:first-of-type { border-top: none; }
+    .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--green); flex: none; }
+    .worker.dead .dot { background: var(--red); }
+    .worker.busy .dot { box-shadow: 0 0 0 4px rgba(47, 91, 211, 0.18); background: var(--blue); }
+    .worker .name { font-weight: 600; }
+    .worker .state { color: var(--muted); font-size: 0.9rem; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.93rem; }
+    th { text-align: left; color: var(--muted); font-weight: 500; padding: 0 8px 8px; border-bottom: 1px solid var(--line); }
+    td { padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    tr:last-child td { border-bottom: none; }
+    .badge { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 0.8rem; font-weight: 600; }
+    .badge.queued { background: #e7ebf2; color: var(--ink); }
+    .badge.processing { background: #e4ebfc; color: var(--blue); }
+    .badge.retrying { background: #fdf1db; color: #8a5a00; }
+    .badge.done { background: #e1f3e8; color: var(--green); }
+    .badge.dead { background: #fbe3e7; color: var(--red); }
+    .err { color: var(--muted); font-size: 0.85rem; }
+    .empty { color: var(--muted); padding: 12px 0; }
+
+    @media (max-width: 900px) {
+      .pipeline { grid-template-columns: repeat(2, 1fr); }
+      .stage::after { display: none; }
+      .stage { border-bottom: 1px solid var(--line); }
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <div>
+        <h1><span class="slot" aria-hidden="true"></span>Postbox</h1>
+        <p>Emails go into a queue and workers send them in the background. Failed sends are retried, and nothing is lost if a worker crashes.</p>
+      </div>
+      <div class="actions">
+        <button id="send-one" class="secondary">Send 1 email</button>
+        <button id="send-many">Send 50 emails</button>
+        <button id="retry-dead" class="secondary">Retry dead letters</button>
+      </div>
+    </header>
+
+    <section class="pipeline" aria-label="Job pipeline">
+      <div class="stage"><div class="label">Waiting</div><div class="num" id="n-queued">0</div><div class="hint">in the queue</div></div>
+      <div class="stage processing"><div class="label">Sending now</div><div class="num" id="n-processing">0</div><div class="hint">by workers</div></div>
+      <div class="stage retrying"><div class="label">Retrying</div><div class="num" id="n-retrying">0</div><div class="hint">waiting to try again</div></div>
+      <div class="stage done branch"><div class="label">Sent</div><div class="num" id="n-sent">0</div><div class="hint">emails delivered</div></div>
+      <div class="stage dead"><div class="label">Dead letters</div><div class="num" id="n-dead">0</div><div class="hint">gave up after 5 tries</div></div>
+    </section>
+
+    <div class="grid">
+      <section class="panel">
+        <h2>Workers</h2>
+        <p class="sub">Stop one mid-job and watch its email get picked up by another.</p>
+        <div id="workers"><p class="empty">No workers yet.</p></div>
+      </section>
+
+      <section class="panel">
+        <h2>Latest jobs</h2>
+        <p class="sub">Updates every second.</p>
+        <table>
+          <thead><tr><th>Job</th><th>To</th><th>Status</th><th>Tries</th><th>Worker</th></tr></thead>
+          <tbody id="jobs"><tr><td colspan="5" class="empty">No jobs yet. Press "Send 50 emails".</td></tr></tbody>
+        </table>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    async function post(url, body) {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      return res.json();
+    }
+
+    function cell(text, className) {
+      const td = document.createElement("td");
+      td.textContent = text;
+      if (className) td.className = className;
+      return td;
+    }
+
+    function render(s) {
+      $("n-queued").textContent = s.queued;
+      $("n-processing").textContent = s.processing;
+      $("n-retrying").textContent = s.retrying;
+      $("n-sent").textContent = s.emails_sent;
+      $("n-dead").textContent = s.dead;
+
+      const workers = $("workers");
+      workers.innerHTML = "";
+      if (s.workers.length === 0) workers.innerHTML = '<p class="empty">No workers running.</p>';
+      s.workers.forEach((w) => {
+        const row = document.createElement("div");
+        const busy = w.busy_with.length > 0;
+        row.className = "worker" + (!w.alive ? " dead" : busy ? " busy" : "");
+        const dot = document.createElement("span");
+        dot.className = "dot";
+        const text = document.createElement("div");
+        const name = document.createElement("div");
+        name.className = "name id";
+        name.textContent = w.id;
+        const state = document.createElement("div");
+        state.className = "state";
+        state.textContent = !w.alive ? "Not responding: its jobs will be recovered"
+          : busy ? "Sending job " + w.busy_with.join(", ") : "Idle, waiting for jobs";
+        text.append(name, state);
+        row.append(dot, text);
+        workers.appendChild(row);
+      });
+
+      const body = $("jobs");
+      body.innerHTML = "";
+      if (s.recent.length === 0) {
+        body.innerHTML = '<tr><td colspan="5" class="empty">No jobs yet. Press "Send 50 emails".</td></tr>';
+        return;
+      }
+      s.recent.forEach((j) => {
+        const tr = document.createElement("tr");
+        const status = document.createElement("td");
+        const badge = document.createElement("span");
+        badge.className = "badge " + j.status;
+        badge.textContent = j.status;
+        status.appendChild(badge);
+        if (j.error && j.status !== "done") {
+          const err = document.createElement("div");
+          err.className = "err";
+          err.textContent = j.error;
+          status.appendChild(err);
+        }
+        tr.append(cell(j.id, "id"), cell(j.payload.to || "", ""), status, cell(String(j.attempts), ""), cell(j.worker || "", "id"));
+        body.appendChild(tr);
+      });
+    }
+
+    async function refresh() {
+      try {
+        render(await (await fetch("/stats")).json());
+      } catch (e) {
+        /* the API may be restarting; try again next tick */
+      }
+    }
+
+    $("send-one").addEventListener("click", () => post("/jobs", { to: "meghana@example.com", subject: "You're in!" }).then(refresh));
+    $("send-many").addEventListener("click", () => post("/jobs/demo?count=50").then(refresh));
+    $("retry-dead").addEventListener("click", () => post("/dead/retry").then(refresh));
+
+    refresh();
+    setInterval(refresh, 1000);
+  </script>
+</body>
+</html>
